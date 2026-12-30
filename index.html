@@ -199,6 +199,72 @@
   .chip.ss{background:var(--blue)} .chip.f{background:var(--red)} .chip.iso{background:var(--teal)}
   .tri .arrow{color:var(--sub); font-size:19px}
   .parent{color:var(--sub); font-weight:700; font-size:13px; line-height:1.7; margin:18px 4px 0}
+
+  /* ---------- tablet: photo + all three sliders in one screen ---------- */
+  @media (min-width:700px) and (max-width:1400px){
+    .wrap{padding:10px 14px 36px}
+    .lead{font-size:24px; margin:0 2px 2px}
+    .lead-sub{font-size:13.5px; line-height:1.45; margin:0 2px 10px}
+    /* scene buttons and shutter share one row under the photo */
+    .camera{padding:10px; border-radius:20px; display:grid;
+      grid-template-columns:minmax(0,1fr) auto; column-gap:12px; align-items:center}
+    .screen{grid-column:1/-1; margin:0 auto}
+    .scenes{margin-top:8px}
+    .scenes button{padding:6px 4px; font-size:14px; border-radius:13px}
+    .shutter-row{margin-top:8px; gap:10px; padding:0}
+    .shutter{width:64px; height:64px; font-size:15px; border-width:5px}
+    .verdict{font-size:13.5px; line-height:1.45; min-height:0; max-width:250px}
+    /* meter becomes a two-column strip: label+hint left, bar right */
+    .meter-card{margin-top:10px; padding:9px 14px 10px; border-radius:18px;
+      display:grid; grid-template-columns:1fr 1.2fr; column-gap:18px; align-items:center}
+    .meter-head{grid-column:1; grid-row:1}
+    .meter-head h2{font-size:16px}
+    .meter-state{font-size:15px}
+    .hint{grid-column:1; grid-row:2; margin-top:4px; font-size:13px; line-height:1.5}
+    .meter{grid-column:2; grid-row:1; height:24px; margin:6px 6px 2px}
+    .meter-track{top:7px; height:11px}
+    .meter-needle{height:24px}
+    .meter-labels{grid-column:2; grid-row:2; font-size:12px}
+    .keep{padding:8px 14px; border-radius:16px; margin-bottom:0}
+    .keep .t{font-size:15.5px}
+    .keep .d{font-size:12.5px; line-height:1.45}
+    .keep-note{margin:0; font-size:13.5px}
+    .ctl{padding:9px 14px 7px; margin-bottom:0; border-radius:18px; border-top-width:6px}
+    .ctl-icon{width:42px; height:42px; border-radius:12px}
+    .ctl-name h2{font-size:16.5px}
+    .ctl-name p{font-size:12.5px; line-height:1.4}
+    .ctl-val .v{font-size:22px}
+    .ctl-effect{font-size:13.5px; line-height:1.45; margin:5px 0 0}
+    input[type=range]{height:34px}
+    input[type=range]::-webkit-slider-thumb{width:34px; height:34px; margin-top:-10px; border-width:5px}
+    input[type=range]::-moz-range-thumb{width:24px; height:24px; border-width:5px}
+    .ends{font-size:11.5px}
+    .ticks{font-size:10.5px}
+  }
+  /* iPad portrait (e.g. 820x1180): photo on top, sliders in a row of three */
+  @media (min-width:700px) and (max-width:1024px) and (orientation:portrait){
+    .layout{grid-template-columns:1fr; gap:10px}
+    .photo-col{position:static}
+    /* cap the photo height so the slider row stays in the first screen */
+    .screen{width:min(100%, 56dvh, calc((100dvh - 650px) * 1.3333))}
+    .ctl-col{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; align-items:start}
+    .keep, .keep-note{grid-column:1/-1}
+    .ctl-name p{display:none}
+    .ctl-head{display:grid; grid-template-columns:42px minmax(0,1fr); column-gap:8px; align-items:center}
+    .ctl-icon{grid-row:1/3}
+    .ctl-val{text-align:left; display:flex; align-items:baseline; gap:6px}
+    .ctl-effect{min-height:4.4em}
+    .ends{min-height:2.7em}
+    .ends span{max-width:48%}
+  }
+  /* iPad landscape (e.g. 1180x820): photo left, sliders stacked right */
+  @media (min-width:900px) and (max-width:1400px) and (orientation:landscape){
+    .layout{grid-template-columns:minmax(0,1.12fr) minmax(370px,.88fr); gap:12px; align-items:start}
+    .photo-col{position:static}
+    .screen{width:min(100%, 74dvh, calc((100dvh - 285px) * 1.3333))}
+    .ctl-col{display:flex; flex-direction:column; gap:9px}
+    .verdict{max-width:205px}
+  }
   @media (prefers-reduced-motion: reduce){
     .flash.go,.stamp.go,.confetti i{animation-duration:.01s}
     html{scroll-behavior:auto}
