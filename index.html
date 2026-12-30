@@ -662,8 +662,64 @@
     g.putImageData(img,0,0);
   })();
 
-  var BLUR_BG = [18,12,7.5,4.5,2.2,1,0.4,0];
-  var BLUR_FG = [23,15,9.5,5.5,2.8,1.2,0.5,0];
+  /* Depth blur per F index (F1.4 .. F16). Deliberately exaggerated,
+     portrait-photo style: at F1.4 the mountains/houses/trees behind and
+     the fence/flowers in front melt into soft colour while the train
+     (the focus plane) stays pin sharp; by F11-F16 everything is crisp.
+     The ground gets a gentler blur, with a sharp band kept around the
+     rails so the train still sits on its track. */
+  var BLUR_BG  = [42,27,16,8.5,3.5,1.2,0.4,0];
+  var BLUR_MID = [24,15,8.5,4.5,2,0.8,0.3,0];
+  var BLUR_FG  = [52,34,19,10.5,4.5,1.6,0.5,0];
+  /* bokeh disc strength / size per F index */
+  var BOKEH_A  = [0.85,0.65,0.42,0.2,0.07,0,0,0];
+  var BOKEH_R  = [38,29,20,13,7,0,0,0];
+  /* [x, y, radius scale, colour] — highlights that bloom into discs:
+     sky sparkles, lit windows, tree gaps behind; flowers in front */
+  var BOKEH_BG = [
+    [90,120,1.1,"255,244,200"],[240,80,0.8,"255,255,255"],[420,150,1.3,"255,226,170"],
+    [610,90,0.9,"255,255,255"],[800,170,1.2,"255,240,190"],[905,90,0.8,"255,255,255"],
+    [60,330,1.0,"190,230,170"],[330,300,0.85,"255,214,190"],[700,320,1.05,"200,235,180"],
+    [880,360,0.9,"255,230,180"],[150,470,0.95,"255,220,150"],[820,470,1.0,"255,220,150"],
+    [520,430,0.8,"210,240,200"],[40,470,0.8,"255,205,215"],[940,480,0.85,"255,205,215"]
+  ];
+  var BOKEH_FG = [
+    [46,668,1.25,"255,150,175"],[196,664,1.0,"255,215,110"],[842,662,1.2,"255,170,110"],
+    [916,692,1.05,"200,170,255"],[118,700,0.9,"255,255,255"],[760,696,0.95,"255,215,110"],
+    [330,706,0.85,"255,180,200"],[640,708,0.9,"190,235,170"]
+  ];
+  /* copy of a layer with its edge pixels stretched outward, so a heavy
+     blur can be drawn at the normal position without the picture fading
+     to transparent at the frame edges or shifting composition */
+  function padded(src, pad){
+    if(pad<=0) return src;
+    var c = document.createElement("canvas");
+    c.width = W+pad*2; c.height = H+pad*2;
+    var g = c.getContext("2d");
+    g.drawImage(src,pad,pad);
+    g.drawImage(src,0,0,1,H, 0,pad,pad,H);
+    g.drawImage(src,W-1,0,1,H, W+pad,pad,pad,H);
+    g.drawImage(src,0,0,W,1, pad,0,W,pad);
+    g.drawImage(src,0,H-1,W,1, pad,H+pad,W,pad);
+    g.drawImage(src,0,0,1,1, 0,0,pad,pad);
+    g.drawImage(src,W-1,0,1,1, W+pad,0,pad,pad);
+    g.drawImage(src,0,H-1,1,1, 0,H+pad,pad,pad);
+    g.drawImage(src,W-1,H-1,1,1, W+pad,H+pad,pad,pad);
+    return c;
+  }
+  function drawBokeh(spots, radius, alpha){
+    if(radius<=0 || alpha<=0) return;
+    spots.forEach(function(s){
+      var r = radius*s[2];
+      var grad = ctx.createRadialGradient(s[0],s[1],r*0.1,s[0],s[1],r);
+      grad.addColorStop(0,"rgba("+s[3]+","+(alpha*0.16)+")");
+      grad.addColorStop(0.78,"rgba("+s[3]+","+(alpha*0.30)+")");
+      grad.addColorStop(0.94,"rgba("+s[3]+","+(alpha*0.55)+")");
+      grad.addColorStop(1,"rgba("+s[3]+",0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(s[0],s[1],r,0,7); ctx.fill();
+    });
+  }
   var MOTION  = [0,0,5,13,28,52,86,128,175];
   var NOISE_A = [0,0.05,0.09,0.16,0.25,0.36,0.48];
 
@@ -675,11 +731,39 @@
     drawForeground(fg[1], state.scene);
 
     ctx.clearRect(0,0,W,H);
+    /* background: strongly blurred at wide apertures. Slight saturation
+       keeps the melted colours creamy, portrait-style. */
+    var bgBlur = BLUR_BG[state.f];
+    var pad = Math.ceil(bgBlur*2.2);
     ctx.save();
-    ctx.filter = "blur("+BLUR_BG[state.f]+"px)";
-    ctx.drawImage(bg[0],-24,-24,W+48,H+48);
+    ctx.filter = "blur("+bgBlur+"px) saturate(1.18)";
+    ctx.drawImage(padded(bg[0],pad),-pad,-pad);
     ctx.restore();
-    ctx.drawImage(mid[0],0,0);
+    drawBokeh(BOKEH_BG, BOKEH_R[state.f], BOKEH_A[state.f]);
+
+    /* ground: blurred away from the focus plane, but a feathered sharp
+       band around the rails (y ~535-625) grounds the train */
+    var midBlur = BLUR_MID[state.f];
+    if(midBlur>0){
+      var mpad = Math.ceil(midBlur*2.2);
+      ctx.save();
+      ctx.filter = "blur("+midBlur+"px) saturate(1.12)";
+      ctx.drawImage(padded(mid[0],mpad),-mpad,-mpad);
+      ctx.restore();
+      var band = layer();
+      band[1].drawImage(mid[0],0,0);
+      var mask = band[1].createLinearGradient(0,512,0,648);
+      mask.addColorStop(0,"rgba(0,0,0,0)");
+      mask.addColorStop(0.32,"rgba(0,0,0,1)");
+      mask.addColorStop(0.68,"rgba(0,0,0,1)");
+      mask.addColorStop(1,"rgba(0,0,0,0)");
+      band[1].globalCompositeOperation = "destination-in";
+      band[1].fillStyle = mask;
+      band[1].fillRect(0,512,W,136);
+      ctx.drawImage(band[0],0,0);
+    } else {
+      ctx.drawImage(mid[0],0,0);
+    }
 
     var m = MOTION[state.ss];
     if(m>0){
@@ -697,22 +781,26 @@
       ctx.drawImage(train[0],0,0);
     }
 
+    /* foreground fence/flowers: the strongest blur of all, drawn at the
+       normal position so it blooms over the frame edges like a real
+       out-of-focus foreground, plus big soft flower-colour discs */
     ctx.save();
-    ctx.filter = "blur("+BLUR_FG[state.f]+"px)";
-    ctx.drawImage(fg[0],-24,-10,W+48,H+34);
+    ctx.filter = "blur("+BLUR_FG[state.f]+"px) saturate(1.15)";
+    ctx.drawImage(fg[0],0,0);
     ctx.restore();
+    drawBokeh(BOKEH_FG, BOKEH_R[state.f]*1.5, BOKEH_A[state.f]);
 
-    /* exposure overlay: deliberately gentle (0.12 per stop) so that even
+    /* exposure overlay: a soft curve, deliberately gentle, so that even
        at the F-value ends (F1.4 = +4 stops, F16 = -3 stops from the
-       default) the picture is clearly too bright/dark yet the blur vs.
-       sharpness stays visible. The meter still shows the true stop count;
-       only extreme combinations approach white/black. */
+       default) the picture is clearly too bright/dark yet the strong
+       blur vs. sharpness stays obvious and never washes out. The meter
+       still shows the true stop count. */
     var e = exposure();
     if(e>0){
-      ctx.fillStyle = "rgba(255,252,240,"+Math.min(0.70, e*0.12)+")";
+      ctx.fillStyle = "rgba(255,252,240,"+(0.68*(1-Math.exp(-0.18*e))).toFixed(3)+")";
       ctx.fillRect(0,0,W,H);
     } else if(e<0){
-      ctx.fillStyle = "rgba(4,10,24,"+Math.min(0.75, -e*0.12)+")";
+      ctx.fillStyle = "rgba(4,10,24,"+(0.78*(1-Math.exp(0.18*e))).toFixed(3)+")";
       ctx.fillRect(0,0,W,H);
     }
     /* ISO noise */
@@ -736,7 +824,8 @@
     return "でんしゃが びゅーんと ながれるよ。光は とっても たくさん 入るよ";
   }
   function fEffect(){
-    if(state.f<=2) return "うしろと てまえが ふんわり ぼけて、でんしゃが め立つよ";
+    if(state.f<=1) return "うしろも てまえも とろけるみたいに 大きく ぼけて、でんしゃだけ くっきり め立つよ";
+    if(state.f===2) return "うしろと てまえが ふんわり ぼけて、でんしゃが め立つよ";
     if(state.f<=4) return "うしろが すこし ぼけるよ";
     if(state.f<=5) return "うしろまで だいぶ くっきり うつるよ";
     return "てまえの お花から おくの 山まで、ぜんぶ くっきり うつるよ";
@@ -758,7 +847,8 @@
     else parts.push("<b>かなり くらい！</b> よく 見えないよ");
     if(state.ss<=1) parts.push("でんしゃは ピタッと とまってる");
     else if(state.ss>=5) parts.push("でんしゃは ながれてる");
-    if(state.f<=2) parts.push("うしろは ふんわり ぼけてる");
+    if(state.f<=1) parts.push("うしろも てまえも とろけるみたいに ぼけて、でんしゃだけ くっきり");
+    else if(state.f===2) parts.push("うしろは ふんわり ぼけてる");
     else if(state.f>=6) parts.push("おくまで くっきり");
     if(state.iso>=5) parts.push("ざらざらが つよい");
     return parts.join("。") + "。";
