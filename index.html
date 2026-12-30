@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>カメラの しくみ シミュレータ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#e3f1fd; --bg2:#cfe8fb; --card:#ffffff; --ink:#17324f; --sub:#4d6a86;
+    --line:#c3d9ec; --red:#e4572e; --yellow:#ffc53d; --teal:#12907a; --blue:#2f7fd0;
+    --track:#d7e7f4; --shadow:0 6px 0 rgba(23,50,79,.10), 0 14px 28px rgba(23,50,79,.12);
+    --good:#12907a; --bad:#e4572e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1b2e; --bg2:#10253f; --card:#17304d; --ink:#eef6ff; --sub:#a9c4dd;
+      --line:#2c4a6b; --track:#24425f; --shadow:0 6px 0 rgba(0,0,0,.25), 0 14px 28px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--ink);
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
+    background:
+      radial-gradient(560px 300px at 12% -60px, rgba(255,197,61,.35), transparent 65%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 340px);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  button{font-family:inherit; cursor:pointer; min-height:44px}
+  .wrap{max-width:1120px; margin:0 auto; padding:18px 14px 44px}
+  .lead{font-size:clamp(20px,4.6vw,30px); font-weight:800; line-height:1.35; margin:4px 2px 4px}
+  .lead .hl{background:linear-gradient(transparent 62%, rgba(255,197,61,.75) 62%); padding:0 2px}
+  .lead-sub{color:var(--sub); font-weight:700; margin:0 2px 16px; font-size:15px; line-height:1.6}
+
+  .layout{display:grid; gap:16px}
+  @media (min-width:900px){
+    .layout{grid-template-columns:minmax(0,1.25fr) minmax(340px,.9fr); align-items:start}
+    .photo-col{position:sticky; top:14px}
+  }
+
+  /* ---------- photo ---------- */
+  .camera{
+    background:#1c2b3a; border-radius:26px; padding:12px 12px 10px;
+    box-shadow:var(--shadow); border:3px solid rgba(255,255,255,.25);
+  }
+  .screen{position:relative; border-radius:16px; overflow:hidden; background:#9fd3f5; aspect-ratio:4/3}
+  canvas#scene{width:100%; height:100%; display:block}
+  .corner{position:absolute; width:34px; height:34px; border:4px solid rgba(255,255,255,.9); filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); pointer-events:none}
+  .c-tl{top:12px;left:12px;border-right:none;border-bottom:none;border-radius:10px 0 0 0}
+  .c-tr{top:12px;right:12px;border-left:none;border-bottom:none;border-radius:0 10px 0 0}
+  .c-bl{bottom:12px;left:12px;border-right:none;border-top:none;border-radius:0 0 0 10px}
+  .c-br{bottom:12px;right:12px;border-left:none;border-top:none;border-radius:0 0 10px 0}
+  .focus{position:absolute; left:50%; top:56%; width:110px; height:82px; transform:translate(-50%,-50%);
+    border:3px dashed rgba(255,255,255,.85); border-radius:12px; pointer-events:none;
+    filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+  .lcd{
+    position:absolute; left:12px; bottom:12px; display:flex; gap:10px; flex-wrap:wrap;
+    background:rgba(10,24,38,.62); color:#fff; border-radius:999px; padding:6px 14px;
+    font-weight:800; font-size:14px; letter-spacing:.02em; pointer-events:none;
+  }
+  .lcd b{color:var(--yellow)}
+  .flash{position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none}
+  .flash.go{animation:flash .45s ease-out}
+  @keyframes flash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
+  .stamp{
+    position:absolute; right:16px; top:14px; width:92px; height:92px; border-radius:50%;
+    border:6px solid var(--red); color:var(--red); display:grid; place-items:center;
+    font-size:44px; font-weight:800; background:rgba(255,255,255,.72);
+    transform:rotate(-12deg) scale(2.2); opacity:0; pointer-events:none;
+  }
+  .stamp.go{animation:stamp .5s cubic-bezier(.2,1.6,.4,1) forwards}
+  @keyframes stamp{to{transform:rotate(-12deg) scale(1); opacity:1}}
+  .confetti{position:absolute; inset:0; overflow:hidden; pointer-events:none}
+  .confetti i{position:absolute; top:-14px; width:10px; height:14px; border-radius:3px; animation:fall 1.5s ease-in forwards}
+  @keyframes fall{to{transform:translateY(560px) rotate(560deg); opacity:.15}}
+
+  .scenes{display:flex; gap:8px; margin-top:12px}
+  .scenes button{
+    flex:1; border:3px solid transparent; border-radius:16px; padding:8px 4px;
+    background:rgba(255,255,255,.14); color:#dcecf8; font-weight:800; font-size:15px; line-height:1.25;
+  }
+  .scenes button small{display:block; font-size:11px; font-weight:700; opacity:.85}
+  .scenes button[aria-pressed="true"]{background:var(--yellow); color:#4a3200; border-color:#fff3d6}
+
+  .shutter-row{display:flex; align-items:center; gap:14px; margin-top:14px; padding:0 2px 2px}
+  .shutter{
+    flex:0 0 auto; width:84px; height:84px; border-radius:50%; border:6px solid #e8f2fa;
+    background:radial-gradient(circle at 35% 30%, #ff8a66, var(--red) 68%);
+    color:#fff; font-weight:800; font-size:17px; line-height:1.15;
+    box-shadow:0 6px 0 rgba(0,0,0,.35); transition:transform .08s, box-shadow .08s;
+  }
+  .shutter:active{transform:translateY(5px); box-shadow:0 1px 0 rgba(0,0,0,.35)}
+  .verdict{color:#eaf4fd; font-weight:700; font-size:15px; line-height:1.55; min-height:3.1em}
+  .verdict b{color:var(--yellow)}
+
+  /* ---------- meter ---------- */
+  .meter-card{background:var(--card); border-radius:22px; box-shadow:var(--shadow); padding:16px 18px 14px; margin-top:16px}
+  .meter-head{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+  .meter-head h2{font-size:18px; margin:0}
+  .meter-state{font-weight:800; font-size:17px}
+  .meter-state.ok{color:var(--good)} .meter-state.ng{color:var(--bad)}
+  .meter{position:relative; height:30px; margin:14px 6px 4px}
+  .meter-track{position:absolute; left:0; right:0; top:9px; height:12px; border-radius:999px;
+    background:linear-gradient(90deg,#22344a 0%,#5b7b9c 30%,#ffd76a 46%,#ffd76a 54%,#ffb35c 72%,#fff3cf 100%);
+    border:2px solid var(--line)}
+  .meter-needle{position:absolute; top:0; width:6px; height:30px; margin-left:-3px; border-radius:3px;
+    background:var(--ink); box-shadow:0 0 0 2.5px var(--card); transition:left .25s cubic-bezier(.3,1.4,.5,1)}
+  .meter-labels{display:flex; justify-content:space-between; color:var(--sub); font-weight:800; font-size:13px; margin:2px 2px 0}
+  .meter-labels .mid{color:var(--good)}
+  .hint{margin:10px 0 0; font-weight:700; line-height:1.65; font-size:15px}
+  .hint b{color:var(--red)}
+
+  /* ---------- controls ---------- */
+  .keep{
+    width:100%; display:flex; align-items:center; gap:12px; text-align:left;
+    background:var(--card); color:var(--ink); border:3px solid var(--line);
+    border-radius:22px; padding:13px 16px; box-shadow:var(--shadow); margin-bottom:16px;
+  }
+  .keep .sw{flex:0 0 auto; width:62px; height:36px; border-radius:999px; background:var(--track); position:relative; transition:background .2s}
+  .keep .sw::after{content:""; position:absolute; top:4px; left:4px; width:28px; height:28px; border-radius:50%;
+    background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); transition:left .2s}
+  .keep[aria-pressed="true"]{border-color:var(--teal)}
+  .keep[aria-pressed="true"] .sw{background:var(--teal)}
+  .keep[aria-pressed="true"] .sw::after{left:30px}
+  .keep .t{font-weight:800; font-size:16.5px; line-height:1.35}
+  .keep .d{display:block; color:var(--sub); font-weight:700; font-size:13px; line-height:1.5; margin-top:2px}
+  .keep-note{display:none; margin:-6px 4px 14px; font-weight:800; color:var(--teal); font-size:14.5px; line-height:1.55}
+  .keep-note.show{display:block}
+
+  .ctl{background:var(--card); border-radius:22px; box-shadow:var(--shadow); padding:16px 18px 14px; margin-bottom:16px;
+    border-top:8px solid var(--accent)}
+  .ctl-head{display:flex; align-items:center; gap:12px}
+  .ctl-icon{flex:0 0 auto; width:54px; height:54px; border-radius:16px; display:grid; place-items:center;
+    background:color-mix(in srgb, var(--accent) 16%, var(--card))}
+  .ctl-name{flex:1; min-width:0}
+  .ctl-name h2{margin:0; font-size:19px; line-height:1.3}
+  .ctl-name p{margin:2px 0 0; color:var(--sub); font-weight:700; font-size:13.5px; line-height:1.45}
+  .ctl-val{flex:0 0 auto; text-align:right}
+  .ctl-val .v{font-size:27px; font-weight:800; color:var(--accent); line-height:1.1; font-variant-numeric:tabular-nums}
+  .ctl-val .u{font-size:11.5px; font-weight:800; color:var(--sub)}
+  .ctl-effect{margin:10px 0 2px; font-weight:800; font-size:15.5px; line-height:1.55}
+  .ctl-effect .dot{display:inline-block; width:11px; height:11px; border-radius:50%; background:var(--accent); margin-right:7px}
+  .ends{display:flex; justify-content:space-between; color:var(--sub); font-weight:800; font-size:13px; margin-top:2px}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:52px; background:transparent; margin:2px 0 0; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:14px; border-radius:999px; background:var(--track);
+    background-image:repeating-linear-gradient(90deg, transparent 0 calc(100%/var(--steps) - 2px), rgba(23,50,79,.16) calc(100%/var(--steps) - 2px) calc(100%/var(--steps)))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:42px; height:42px; margin-top:-14px; border-radius:50%;
+    background:#fff; border:6px solid var(--accent); box-shadow:0 4px 10px rgba(23,50,79,.3)}
+  input[type=range]::-moz-range-track{height:14px; border-radius:999px; background:var(--track)}
+  input[type=range]::-moz-range-thumb{width:30px; height:30px; border-radius:50%; background:#fff; border:6px solid var(--accent);
+    box-shadow:0 4px 10px rgba(23,50,79,.3)}
+  .ticks{display:flex; justify-content:space-between; color:var(--sub); font-weight:700; font-size:11px; font-variant-numeric:tabular-nums}
+  .ticks span{flex:1; text-align:center}
+  .ticks span:first-child{text-align:left} .ticks span:last-child{text-align:right}
+  .ticks span.on{color:var(--accent); font-weight:800}
+
+  /* aperture visual */
+  .aperture{width:40px; height:40px; border-radius:50%; background:#22344a; display:grid; place-items:center; overflow:hidden}
+  .aperture i{display:block; border-radius:50%; background:radial-gradient(circle at 40% 35%, #cfeeff, #57b6e8 70%);
+    width:var(--hole,20px); height:var(--hole,20px); transition:width .2s, height .2s}
+
+  /* ---------- challenges ---------- */
+  .section-title{font-size:21px; margin:26px 2px 4px}
+  .section-sub{color:var(--sub); font-weight:700; margin:0 2px 14px; line-height:1.6; font-size:14.5px}
+  .challenges{display:grid; gap:12px}
+  @media (min-width:700px){ .challenges{grid-template-columns:1fr 1fr} }
+  .challenge{
+    text-align:left; background:var(--card); color:var(--ink); border:3px solid var(--line);
+    border-radius:20px; padding:15px 16px; box-shadow:var(--shadow); display:flex; gap:13px; align-items:flex-start; width:100%;
+  }
+  .challenge .mark{flex:0 0 auto; width:46px; height:46px; border-radius:50%; border:4px dashed var(--line);
+    display:grid; place-items:center; font-size:24px; font-weight:800; color:transparent}
+  .challenge.done .mark{border:4px solid var(--red); color:var(--red); background:rgba(228,87,46,.08)}
+  .challenge.active{border-color:var(--yellow); outline:3px solid rgba(255,197,61,.45)}
+  .challenge h3{margin:2px 0 4px; font-size:16.5px; line-height:1.45}
+  .challenge p{margin:0; color:var(--sub); font-weight:700; font-size:13.5px; line-height:1.55}
+  .challenge .tag{display:inline-block; font-size:11.5px; font-weight:800; border-radius:999px; padding:2px 9px;
+    background:var(--track); color:var(--sub); margin-bottom:5px}
+  .challenge.active .tag{background:var(--yellow); color:#4a3200}
+  .challenge.done .tag{background:rgba(228,87,46,.14); color:var(--red)}
+  .stars{font-weight:800; font-size:16px}
+  .stars .st{color:#b9cbdd; font-size:20px}
+  .stars .st.on{color:var(--yellow); text-shadow:0 1px 0 rgba(0,0,0,.15)}
+
+  /* ---------- triangle ---------- */
+  .tri{background:var(--card); border-radius:22px; box-shadow:var(--shadow); padding:18px; margin-top:16px}
+  .tri h2{margin:0 0 6px; font-size:19px}
+  .tri p{margin:0; font-weight:700; line-height:1.75; font-size:15px}
+  .tri .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0 4px; font-weight:800}
+  .chip{border-radius:999px; padding:8px 14px; color:#fff; font-size:14.5px}
+  .chip.ss{background:var(--blue)} .chip.f{background:var(--red)} .chip.iso{background:var(--teal)}
+  .tri .arrow{color:var(--sub); font-size:19px}
+  .parent{color:var(--sub); font-weight:700; font-size:13px; line-height:1.7; margin:18px 4px 0}
+  @media (prefers-reduced-motion: reduce){
+    .flash.go,.stamp.go,.confetti i{animation-duration:.01s}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="lead">スライダーを うごかして、<span class="hl">でんしゃの しゃしん</span>を とってみよう</p>
+  <p class="lead-sub">しゃしんの あかるさは、3つの かわりばんこで きまるよ。1つで くらく なったら、べつの1つで あかるく もどせるよ。</p>
+
+  <div class="layout">
+    <div class="photo-col">
+      <div class="camera">
+        <div class="screen">
+          <canvas id="scene" width="960" height="720" role="img"
+            aria-label="でんしゃが はしる ふうけいの しゃしん。スライダーで あかるさや ブレ、ぼけ、ざらつきが 変わります"></canvas>
+          <div class="corner c-tl"></div><div class="corner c-tr"></div>
+          <div class="corner c-bl"></div><div class="corner c-br"></div>
+          <div class="focus"></div>
+          <div class="lcd"><span>SS <b id="lcd-ss">1/250</b></span><span>F <b id="lcd-f">5.6</b></span><span>ISO <b id="lcd-iso">400</b></span></div>
+          <div class="confetti" id="confetti"></div>
+          <div class="stamp" id="stamp">○</div>
+          <div class="flash" id="flash"></div>
+        </div>
+
+        <div class="scenes" role="group" aria-label="ばしょを えらぶ">
+          <button type="button" data-scene="day" aria-pressed="true">ひる<small>あかるい</small></button>
+          <button type="button" data-scene="evening" aria-pressed="false">ゆうがた<small>すこし くらい</small></button>
+          <button type="button" data-scene="night" aria-pressed="false">よる<small>とっても くらい</small></button>
+        </div>
+
+        <div class="shutter-row">
+          <button type="button" class="shutter" id="shutter">とる！</button>
+          <p class="verdict" id="verdict" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="meter-card">
+        <div class="meter-head">
+          <h2>あかるさ メーター</h2>
+          <span class="meter-state" id="meter-state"></span>
+        </div>
+        <div class="meter">
+          <div class="meter-track"></div>
+          <div class="meter-needle" id="needle"></div>
+        </div>
+        <div class="meter-labels"><span>くらい</span><span class="mid">ちょうどいい</span><span>あかるすぎ</span></div>
+        <p class="hint" id="hint" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="ctl-col">
+      <button type="button" class="keep" id="keep" aria-pressed="false">
+        <span class="sw" aria-hidden="true"></span>
+        <span>
+          <span class="t">あかるさ キープ</span>
+          <span class="d">ONにすると、1つ うごかした ときに べつの1つが ひとりでに うごいて、あかるさが おなじに なるよ。これが「かわりばんこ」だよ！</span>
+        </span>
+      </button>
+      <p class="keep-note" id="keep-note" aria-live="polite"></p>
+
+      <section class="ctl" style="--accent:var(--blue)">
+        <div class="ctl-head">
+          <div class="ctl-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 40 40"><circle cx="20" cy="22" r="14" fill="none" stroke="#2f7fd0" stroke-width="4"/><path d="M20 22 L20 13 M20 22 L27 26" stroke="#2f7fd0" stroke-width="4" stroke-linecap="round"/><path d="M15 4 h10" stroke="#2f7fd0" stroke-width="4" stroke-linecap="round"/></svg>
+          </div>
+          <div class="ctl-name">
+            <h2>シャッタースピード <span style="font-size:14px;color:var(--sub)">SS</span></h2>
+            <p>ドアを あけている 時間だよ。ながく あけるほど、光が たくさん 入るよ</p>
+          </div>
+          <div class="ctl-val"><div class="v" id="ss-val"></div><div class="u">びょう</div></div>
+        </div>
+        <p class="ctl-effect" id="ss-effect"></p>
+        <input type="range" id="ss" min="0" max="8" step="1" value="2" aria-label="シャッタースピード">
+        <div class="ends"><span>はやい・とまる・くらい</span><span>おそい・ながれる・あかるい</span></div>
+        <div class="ticks" id="ss-ticks"></div>
+      </section>
+
+      <section class="ctl" style="--accent:var(--red)">
+        <div class="ctl-head">
+          <div class="ctl-icon" aria-hidden="true">
+            <div class="aperture" id="aperture"><i></i></div>
+          </div>
+          <div class="ctl-name">
+            <h2>Fち（光の まど）</h2>
+            <p>光の 入り口（まど）の 大きさだよ。数字が 小さいほど まどは 大きいよ。数字と 大きさが ぎゃくだよ！</p>
+          </div>
+          <div class="ctl-val"><div class="v" id="f-val"></div><div class="u">F</div></div>
+        </div>
+        <p class="ctl-effect" id="f-effect"></p>
+        <input type="range" id="f" min="0" max="7" step="1" value="4" aria-label="Fち">
+        <div class="ends"><span>まど 大きい・ぼける</span><span>まど 小さい・くっきり</span></div>
+        <div class="ticks" id="f-ticks"></div>
+      </section>
+
+      <section class="ctl" style="--accent:var(--teal)">
+        <div class="ctl-head">
+          <div class="ctl-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 40 40"><path d="M4 20 Q20 4 36 20 Q20 36 4 20Z" fill="none" stroke="#12907a" stroke-width="3.5"/><circle cx="20" cy="20" r="6.5" fill="#12907a"/><circle cx="22.5" cy="17.5" r="2" fill="#fff"/></svg>
+          </div>
+          <div class="ctl-name">
+            <h2>ISOかんど（アイエスオー）</h2>
+            <p>光を かんじる 力だよ。上げるほど、くらい ところでも あかるく うつるよ</p>
+          </div>
+          <div class="ctl-val"><div class="v" id="iso-val"></div><div class="u">ISO</div></div>
+        </div>
+        <p class="ctl-effect" id="iso-effect"></p>
+        <input type="range" id="iso" min="0" max="6" step="1" value="2" aria-label="ISOかんど">
+        <div class="ends"><span>よわい・きれい・くらい</span><span>つよい・ざらざら・あかるい</span></div>
+        <div class="ticks" id="iso-ticks"></div>
+      </section>
+    </div>
+  </div>
+
+  <h2 class="section-title">お題に ちょうせん <span class="stars" id="stars" aria-label="クリアした お題の 数"></span></h2>
+  <p class="section-sub">お題を えらんで、スライダーを あわせてから「とる！」を おしてみよう。できたら ○が つくよ。</p>
+  <div class="challenges" id="challenges"></div>
+
+  <div class="tri">
+    <h2>3つは かわりばんこ</h2>
+    <p>あかるさは、<b>3つの かわりばんこ</b>で きまるよ。1つを 変えて くらく なったら、べつの1つで あかるく もどせるよ。たとえば、でんしゃを とめるために ドアを みじかく あけると（SSはやく）くらくなる。そのぶん、まどを 大きくする（Fち小さく）か、光を かんじる 力を 上げる（ISO大きく）と、ちょうどよく もどるよ。でも、まどを 大きくすると うしろが ぼけて、ISOを 上げると ざらざらするよ。どれを えらぶかが、しゃしんの くふうだね。</p>
+    <div class="row" aria-hidden="true">
+      <span class="chip ss">SS はやく → とまる・くらい</span><span class="arrow">＋</span>
+      <span class="chip f">Fち 小さく → あかるい・ぼける</span><span class="arrow">か</span>
+      <span class="chip iso">ISO 上げる → あかるい・ざらざら</span>
+    </div>
+  </div>
+
+  <p class="parent">おうちの人へ：数値は本物のカメラと同じ並び（1段＝光の量が2倍／半分）で、明るさは3つの段数の合計で決まります。お題は「止める／ぼかす／全部くっきり／夜でもざらつかせない」の4つで、最後は遅いSSと小さいF値で光を集める解き方になっています。</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var SS  = ["1/1000","1/500","1/250","1/125","1/60","1/30","1/15","1/8","1/4"];
+  var FV  = [1.4,2,2.8,4,5.6,8,11,16];
+  var ISO = [100,200,400,800,1600,3200,6400];
+  var SCENES = {
+    day:     {offset:0,  name:"ひる"},
+    evening: {offset:-2, name:"ゆうがた"},
+    night:   {offset:-4, name:"よる"}
+  };
+  var state = { scene:"day", ss:2, f:4, iso:2, keep:false, challenge:null };
+  var done = {};
+
+  var $ = function(id){ return document.getElementById(id); };
+  var sliders = { ss:$("ss"), f:$("f"), iso:$("iso") };
+
+  /* ticks */
+  function buildTicks(el, labels){
+    el.innerHTML = labels.map(function(t){ return "<span>"+t+"</span>"; }).join("");
+  }
+  buildTicks($("ss-ticks"), SS.map(function(s){ return s.replace("1/",""); }));
+  buildTicks($("f-ticks"), FV.map(String));
+  buildTicks($("iso-ticks"), ISO.map(String));
+  sliders.ss.style.setProperty("--steps", SS.length-1);
+  sliders.f.style.setProperty("--steps", FV.length-1);
+  sliders.iso.style.setProperty("--steps", ISO.length-1);
+
+  function exposure(){
+    return (state.ss-2) - (state.f-4) + (state.iso-2) + SCENES[state.scene].offset;
+  }
+
+  /* ================= drawing ================= */
+  var cv = $("scene"), ctx = cv.getContext("2d");
+  var W = 960, H = 720;
+  function layer(){
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    return [c, c.getContext("2d")];
+  }
+  function rr(g,x,y,w,h,r){
+    g.beginPath();
+    g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+    g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+  }
+  var PAL = {
+    day:     {sky:["#7ec8f7","#dff3ff"], sun:"#ffd76a", cloud:"#ffffff", far:"#8fb8dd", near:"#5e9e7a",
+              house:["#f6e3c5","#f2c9c9","#cfe3f2"], roof:"#b5654d", tree:"#3e8e5a", ground:"#8fce6e",
+              ground2:"#79bd5c", track:"#8a6a4f", rail:"#c9d4dd"},
+    evening: {sky:["#5a4a8a","#f7a56b"], sun:"#ffdf8a", cloud:"#f6c6a8", far:"#6d5a94", near:"#4a5d6e",
+              house:["#e8c39a","#d9a08a","#a8b4cc"], roof:"#7a4636", tree:"#33543f", ground:"#5d8a55",
+              ground2:"#4f7a49", track:"#6e5340", rail:"#b9c4cf"},
+    night:   {sky:["#101d3d","#2a3d66"], sun:"#f4ecd2", cloud:"#33477a", far:"#2c3d63", near:"#22354a",
+              house:["#8a7a66","#7a6a72","#5f7089"], roof:"#4a3830", tree:"#1f3d2c", ground:"#33523c",
+              ground2:"#2a4734", track:"#4f3d30", rail:"#8fa2b5"}
+  };
+
+  function drawBackground(g, scene){
+    var p = PAL[scene], i;
+    var grad = g.createLinearGradient(0,0,0,H*0.72);
+    grad.addColorStop(0,p.sky[0]); grad.addColorStop(1,p.sky[1]);
+    g.fillStyle = grad; g.fillRect(0,0,W,H);
+
+    if(scene==="night"){
+      g.fillStyle = "#fff";
+      var stars = [[70,60],[180,120],[300,50],[430,95],[560,45],[700,110],[830,60],[905,150],[120,190],[640,170],[380,160],[770,200]];
+      for(i=0;i<stars.length;i++){ g.beginPath(); g.arc(stars[i][0],stars[i][1],3,0,7); g.fill(); }
+      g.fillStyle = p.sun; g.beginPath(); g.arc(828,104,42,0,7); g.fill();
+      g.fillStyle = p.sky[0]; g.beginPath(); g.arc(806,92,38,0,7); g.fill();
+    } else {
+      var sx = scene==="day" ? 820 : 480, sy = scene==="day" ? 105 : 330, sr = scene==="day" ? 52 : 66;
+      g.fillStyle = "rgba(255,215,106,.35)"; g.beginPath(); g.arc(sx,sy,sr*1.7,0,7); g.fill();
+      g.fillStyle = p.sun; g.beginPath(); g.arc(sx,sy,sr,0,7); g.fill();
+    }
+    /* clouds */
+    g.fillStyle = p.cloud;
+    [[150,95,1],[400,64,.7],[660,130,.85]].forEach(function(c){
+      var x=c[0],y=c[1],s=c[2];
+      g.beginPath();
+      g.arc(x,y,34*s,0,7); g.arc(x+38*s,y+6*s,26*s,0,7); g.arc(x-38*s,y+8*s,24*s,0,7);
+      g.fill();
+    });
+    if(scene==="day"){
+      g.strokeStyle = "#2c4a63"; g.lineWidth = 4; g.lineCap = "round";
+      [[250,170],[310,145],[590,185]].forEach(function(b){
+        g.beginPath(); g.moveTo(b[0]-16,b[1]); g.quadraticCurveTo(b[0]-5,b[1]-11,b[0],b[1]);
+        g.quadraticCurveTo(b[0]+5,b[1]-11,b[0]+16,b[1]); g.stroke();
+      });
+    }
+    /* far mountains */
+    g.fillStyle = p.far; g.beginPath();
+    g.moveTo(0,470); g.lineTo(150,250); g.lineTo(300,420); g.lineTo(470,215);
+    g.lineTo(640,430); g.lineTo(790,280); g.lineTo(960,450); g.lineTo(960,720); g.lineTo(0,720);
+    g.closePath(); g.fill();
+    if(scene!=="night"){
+      g.fillStyle = "rgba(255,255,255,.9)";
+      [[470,215],[150,250]].forEach(function(m){
+        g.beginPath(); g.moveTo(m[0]-38,m[1]+52); g.lineTo(m[0],m[1]); g.lineTo(m[0]+38,m[1]+52);
+        g.lineTo(m[0]+14,m[1]+40); g.lineTo(m[0],m[1]+54); g.lineTo(m[0]-16,m[1]+40);
+        g.closePath(); g.fill();
+      });
+    }
+    /* near hill */
+    g.fillStyle = p.near; g.beginPath();
+    g.moveTo(0,520); g.quadraticCurveTo(240,420,520,505); g.quadraticCurveTo(780,575,960,500);
+    g.lineTo(960,720); g.lineTo(0,720); g.closePath(); g.fill();
+    /* houses */
+    var houses = [[70,452,86,64],[180,472,70,52],[742,458,92,68],[852,478,72,54]];
+    houses.forEach(function(hs,idx){
+      var x=hs[0],y=hs[1],w=hs[2],h=hs[3];
+      g.fillStyle = p.house[idx%3]; g.fillRect(x,y,w,h);
+      g.fillStyle = p.roof; g.beginPath();
+      g.moveTo(x-8,y); g.lineTo(x+w/2,y-34); g.lineTo(x+w+8,y); g.closePath(); g.fill();
+      g.fillStyle = scene==="day" ? "#7fb6d9" : "#ffd76a";
+      g.fillRect(x+12,y+16,18,18); g.fillRect(x+w-30,y+16,18,18);
+    });
+    /* trees */
+    [[40,505],[300,492],[680,500],[925,512],[560,478]].forEach(function(t){
+      g.fillStyle = "#6e4a2f"; g.fillRect(t[0]-5,t[1],10,34);
+      g.fillStyle = p.tree;
+      g.beginPath(); g.arc(t[0],t[1]-16,30,0,7); g.arc(t[0]-24,t[1]+2,21,0,7); g.arc(t[0]+24,t[1]+2,21,0,7); g.fill();
+    });
+    if(scene==="night"){
+      /* street lamps */
+      [130,830].forEach(function(x){
+        g.fillStyle = "rgba(255,215,106,.28)"; g.beginPath(); g.arc(x,452,54,0,7); g.fill();
+        g.strokeStyle = "#22344a"; g.lineWidth = 7;
+        g.beginPath(); g.moveTo(x,540); g.lineTo(x,458); g.stroke();
+        g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(x,452,13,0,7); g.fill();
+      });
+    }
+  }
+
+  function drawGround(g, scene){
+    var p = PAL[scene];
+    g.fillStyle = p.ground; g.fillRect(0,540,W,180);
+    g.fillStyle = p.ground2;
+    g.beginPath(); g.moveTo(0,650); g.quadraticCurveTo(480,605,960,655); g.lineTo(960,720); g.lineTo(0,720); g.closePath(); g.fill();
+    /* sleepers + rails */
+    g.fillStyle = p.track;
+    for(var x=8;x<W;x+=56) g.fillRect(x,588,34,12);
+    g.fillStyle = p.rail; g.fillRect(0,584,W,7); g.fillRect(0,602,W,7);
+  }
+
+  function drawTrain(g, scene){
+    var x=205, y=352, w=560, h=196;
+    /* pantograph */
+    g.strokeStyle = "#33475c"; g.lineWidth = 7; g.lineCap = "round";
+    g.beginPath(); g.moveTo(430,y); g.lineTo(478,y-44); g.lineTo(526,y); g.stroke();
+    g.beginPath(); g.moveTo(448,y-52); g.lineTo(510,y-52); g.stroke();
+    /* body */
+    var bodyGrad = g.createLinearGradient(0,y,0,y+h);
+    bodyGrad.addColorStop(0,"#f2704d"); bodyGrad.addColorStop(.55,"#e4572e"); bodyGrad.addColorStop(1,"#c9451f");
+    g.fillStyle = bodyGrad;
+    g.beginPath();
+    g.moveTo(x+26,y); g.lineTo(x+w-90,y);
+    g.quadraticCurveTo(x+w+6,y+14,x+w,y+h-58);
+    g.quadraticCurveTo(x+w-4,y+h,x+w-64,y+h);
+    g.lineTo(x+26,y+h); g.quadraticCurveTo(x,y+h,x,y+h-26);
+    g.lineTo(x,y+26); g.quadraticCurveTo(x,y,x+26,y);
+    g.closePath(); g.fill();
+    /* cream stripe */
+    g.fillStyle = "#fff3d6"; g.fillRect(x,y+118,w-8,30);
+    g.fillStyle = "#2f7fd0"; g.fillRect(x,y+148,w-8,10);
+    /* windows with passengers */
+    var wins = [x+36,x+140,x+244,x+348];
+    wins.forEach(function(wx,i){
+      g.fillStyle = scene==="day" ? "#cfeeff" : "#ffe9a8";
+      rr(g,wx,y+30,84,68,14); g.fill();
+      g.strokeStyle = "rgba(23,50,79,.35)"; g.lineWidth = 4; rr(g,wx,y+30,84,68,14); g.stroke();
+      var cx = wx+42, cy = y+82;
+      g.fillStyle = ["#7a4a2f","#4a4a55","#a8763e","#5d4a7a"][i];
+      if(i===0){ /* rabbit ears */
+        g.beginPath(); g.ellipse(cx-11,cy-40,7,20,-.18,0,7); g.ellipse(cx+11,cy-40,7,20,.18,0,7); g.fill();
+      }
+      if(i===1){ /* bear ears */
+        g.beginPath(); g.arc(cx-17,cy-24,10,0,7); g.arc(cx+17,cy-24,10,0,7); g.fill();
+      }
+      if(i===2){ /* cat ears */
+        g.beginPath(); g.moveTo(cx-20,cy-16); g.lineTo(cx-14,cy-38); g.lineTo(cx-2,cy-22); g.closePath();
+        g.moveTo(cx+20,cy-16); g.lineTo(cx+14,cy-38); g.lineTo(cx+2,cy-22); g.closePath(); g.fill();
+      }
+      g.beginPath(); g.arc(cx,cy-8,21,0,7); g.fill();
+      g.fillStyle = "#fff";
+      g.beginPath(); g.arc(cx-7,cy-11,3.2,0,7); g.arc(cx+7,cy-11,3.2,0,7); g.fill();
+    });
+    /* cab window + driver cat */
+    g.fillStyle = scene==="day" ? "#bfe6fb" : "#ffe9a8";
+    g.beginPath();
+    g.moveTo(x+w-118,y+28); g.lineTo(x+w-66,y+28);
+    g.quadraticCurveTo(x+w-22,y+34,x+w-16,y+88); g.lineTo(x+w-118,y+98);
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(23,50,79,.35)"; g.lineWidth = 4; g.stroke();
+    var dx = x+w-72, dy = y+84;
+    g.fillStyle = "#33475c";
+    g.beginPath(); g.moveTo(dx-19,dy-14); g.lineTo(dx-13,dy-36); g.lineTo(dx-1,dy-21); g.closePath();
+    g.moveTo(dx+19,dy-14); g.lineTo(dx+13,dy-36); g.lineTo(dx+1,dy-21); g.closePath(); g.fill();
+    g.beginPath(); g.arc(dx,dy-6,20,0,7); g.fill();
+    g.fillStyle = "#ffd76a"; g.fillRect(dx-20,dy-30,40,9); /* cap */
+    g.fillStyle = "#fff";
+    g.beginPath(); g.arc(dx-7,dy-9,3.2,0,7); g.arc(dx+7,dy-9,3.2,0,7); g.fill();
+    /* door */
+    g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 5;
+    rr(g,x+452,y+24,58,h-24,10); g.stroke();
+    /* headlight */
+    if(scene!=="day"){
+      var beam = g.createLinearGradient(x+w,y+128,W,y+128);
+      beam.addColorStop(0,"rgba(255,233,168,.75)"); beam.addColorStop(1,"rgba(255,233,168,0)");
+      g.fillStyle = beam;
+      g.beginPath(); g.moveTo(x+w-6,y+112); g.lineTo(W,y+66); g.lineTo(W,y+196); g.lineTo(x+w-6,y+146);
+      g.closePath(); g.fill();
+    }
+    g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(x+w-14,y+128,13,0,7); g.fill();
+    g.strokeStyle = "#a83c17"; g.lineWidth = 4; g.stroke();
+    /* wheels */
+    [x+92,x+196,x+w-196,x+w-92].forEach(function(wx){
+      g.fillStyle = "#22344a"; g.beginPath(); g.arc(wx,y+h+22,27,0,7); g.fill();
+      g.fillStyle = "#8fa2b5"; g.beginPath(); g.arc(wx,y+h+22,11,0,7); g.fill();
+    });
+    /* speed lines are added by caller via ghosts */
+  }
+
+  function drawForeground(g, scene){
+    var p = PAL[scene];
+    /* fence */
+    g.fillStyle = scene==="day" ? "#a8763e" : "#5d4630";
+    for(var x=6;x<W;x+=86) g.fillRect(x,646,15,74);
+    g.fillRect(0,662,W,11); g.fillRect(0,694,W,11);
+    /* big flowers in corners */
+    var cols = ["#ff7d9c","#ffd76a","#ff9d5c","#c39bff","#ffffff"];
+    var spots = [[46,668],[118,694],[196,664],[760,690],[842,662],[916,692],[676,700],[282,700]];
+    spots.forEach(function(s,i){
+      g.strokeStyle = p.tree; g.lineWidth = 6; g.lineCap = "round";
+      g.beginPath(); g.moveTo(s[0],720); g.quadraticCurveTo(s[0]+8,s[1]+26,s[0],s[1]+10); g.stroke();
+      g.fillStyle = cols[i%cols.length];
+      for(var k=0;k<5;k++){
+        var a = k/5*Math.PI*2;
+        g.beginPath(); g.arc(s[0]+Math.cos(a)*15, s[1]+Math.sin(a)*15, 13, 0, 7); g.fill();
+      }
+      g.fillStyle = "#ffb35c"; g.beginPath(); g.arc(s[0],s[1],10,0,7); g.fill();
+    });
+    /* grass tufts */
+    g.strokeStyle = p.tree; g.lineWidth = 5;
+    [150,340,520,640,880].forEach(function(x){
+      g.beginPath();
+      g.moveTo(x,720); g.quadraticCurveTo(x-6,688,x-16,676);
+      g.moveTo(x+14,720); g.quadraticCurveTo(x+14,684,x+6,670);
+      g.moveTo(x+28,720); g.quadraticCurveTo(x+34,690,x+44,678);
+      g.stroke();
+    });
+  }
+
+  /* noise pattern */
+  var noiseC = document.createElement("canvas"); noiseC.width = 260; noiseC.height = 195;
+  (function(){
+    var g = noiseC.getContext("2d"), img = g.createImageData(260,195);
+    for(var i=0;i<img.data.length;i+=4){
+      var v = Math.random()*255|0;
+      img.data[i]   = v;
+      img.data[i+1] = Math.random()*255|0;
+      img.data[i+2] = Math.random()*255|0;
+      img.data[i+3] = 255;
+    }
+    g.putImageData(img,0,0);
+  })();
+
+  var BLUR_BG = [18,12,7.5,4.5,2.2,1,0.4,0];
+  var BLUR_FG = [23,15,9.5,5.5,2.8,1.2,0.5,0];
+  var MOTION  = [0,0,5,13,28,52,86,128,175];
+  var NOISE_A = [0,0.05,0.09,0.16,0.25,0.36,0.48];
+
+  function render(){
+    var bg = layer(), mid = layer(), train = layer(), fg = layer();
+    drawBackground(bg[1], state.scene);
+    drawGround(mid[1], state.scene);
+    drawTrain(train[1], state.scene);
+    drawForeground(fg[1], state.scene);
+
+    ctx.clearRect(0,0,W,H);
+    ctx.save();
+    ctx.filter = "blur("+BLUR_BG[state.f]+"px)";
+    ctx.drawImage(bg[0],-24,-24,W+48,H+48);
+    ctx.restore();
+    ctx.drawImage(mid[0],0,0);
+
+    var m = MOTION[state.ss];
+    if(m>0){
+      var ghosts = 7;
+      for(var i=ghosts;i>=1;i--){
+        ctx.save();
+        ctx.globalAlpha = 0.3*(1-i/(ghosts+1)) + 0.04;
+        ctx.filter = "blur("+(2+i*1.6)+"px)";
+        ctx.drawImage(train[0], -m*i/ghosts, 0);
+        ctx.restore();
+      }
+      ctx.save(); ctx.globalAlpha = state.ss>=7 ? 0.82 : 0.94;
+      ctx.drawImage(train[0],0,0); ctx.restore();
+    } else {
+      ctx.drawImage(train[0],0,0);
+    }
+
+    ctx.save();
+    ctx.filter = "blur("+BLUR_FG[state.f]+"px)";
+    ctx.drawImage(fg[0],-24,-10,W+48,H+34);
+    ctx.restore();
+
+    /* exposure overlay: deliberately gentle (0.12 per stop) so that even
+       at the F-value ends (F1.4 = +4 stops, F16 = -3 stops from the
+       default) the picture is clearly too bright/dark yet the blur vs.
+       sharpness stays visible. The meter still shows the true stop count;
+       only extreme combinations approach white/black. */
+    var e = exposure();
+    if(e>0){
+      ctx.fillStyle = "rgba(255,252,240,"+Math.min(0.70, e*0.12)+")";
+      ctx.fillRect(0,0,W,H);
+    } else if(e<0){
+      ctx.fillStyle = "rgba(4,10,24,"+Math.min(0.75, -e*0.12)+")";
+      ctx.fillRect(0,0,W,H);
+    }
+    /* ISO noise */
+    var na = NOISE_A[state.iso];
+    if(na>0){
+      ctx.save();
+      ctx.globalAlpha = na;
+      ctx.globalCompositeOperation = "overlay";
+      var ox = -(Math.random()*120|0), oy = -(Math.random()*90|0);
+      for(var nx=ox;nx<W;nx+=520) for(var ny=oy;ny<H;ny+=390)
+        ctx.drawImage(noiseC,nx,ny,520,390);
+      ctx.restore();
+    }
+  }
+
+  /* ================= UI text ================= */
+  function ssEffect(){
+    if(state.ss<=1) return "でんしゃが ピタッと とまるよ。でも、光は すこししか 入らないよ";
+    if(state.ss===2) return "でんしゃが ほぼ とまって うつるよ";
+    if(state.ss<=4) return "でんしゃが すこし ながれるよ。そのぶん 光は たくさん 入るよ";
+    return "でんしゃが びゅーんと ながれるよ。光は とっても たくさん 入るよ";
+  }
+  function fEffect(){
+    if(state.f<=2) return "うしろと てまえが ふんわり ぼけて、でんしゃが め立つよ";
+    if(state.f<=4) return "うしろが すこし ぼけるよ";
+    if(state.f<=5) return "うしろまで だいぶ くっきり うつるよ";
+    return "てまえの お花から おくの 山まで、ぜんぶ くっきり うつるよ";
+  }
+  function isoEffect(){
+    if(state.iso<=1) return "しゃしんが とっても きれいだよ。でも、くらい ところでは くらい まま";
+    if(state.iso===2) return "しゃしんは きれいな まま";
+    if(state.iso<=4) return "すこし ざらざらして きたよ";
+    return "ざらざらが め立つよ。でも、くらい ところでも あかるい！";
+  }
+  function verdictText(){
+    var e = exposure(), parts = [];
+    if(e===0) parts.push("<b>ちょうどいい あかるさ！</b>");
+    else if(e===1) parts.push("ちょっと あかるすぎるかな");
+    else if(e>3) parts.push("<b>かなり あかるすぎ！</b> 色が とんじゃう");
+    else if(e>1) parts.push("<b>あかるすぎ！</b> 色が とんじゃう");
+    else if(e===-1) parts.push("ちょっと くらいかな");
+    else if(e>=-3) parts.push("<b>くらい！</b> 色が しずんじゃう");
+    else parts.push("<b>かなり くらい！</b> よく 見えないよ");
+    if(state.ss<=1) parts.push("でんしゃは ピタッと とまってる");
+    else if(state.ss>=5) parts.push("でんしゃは ながれてる");
+    if(state.f<=2) parts.push("うしろは ふんわり ぼけてる");
+    else if(state.f>=6) parts.push("おくまで くっきり");
+    if(state.iso>=5) parts.push("ざらざらが つよい");
+    return parts.join("。") + "。";
+  }
+  function hintText(){
+    var e = exposure();
+    if(e>0) return "あかるすぎるよ。もどすには <b>SSを はやく</b>、<b>Fちを 大きく</b>、<b>ISOを 小さく</b> の どれか1つだよ。";
+    if(e<0) return "くらいよ。あかるくするには <b>SSを おそく</b>、<b>Fちを 小さく</b>、<b>ISOを 大きく</b> の どれか1つだよ。";
+    return "ちょうどいい！ こんどは 1つ 変えてみて。くらく／あかるく なったら、<b>べつの1つ</b>で もどせるかな？";
+  }
+
+  function markTicks(el, idx){
+    var spans = el.children;
+    for(var i=0;i<spans.length;i++) spans[i].className = i===idx ? "on" : "";
+  }
+
+  function syncUI(){
+    sliders.ss.value = state.ss; sliders.f.value = state.f; sliders.iso.value = state.iso;
+    $("ss-val").textContent = SS[state.ss];
+    $("f-val").textContent = FV[state.f];
+    $("iso-val").textContent = ISO[state.iso];
+    $("lcd-ss").textContent = SS[state.ss];
+    $("lcd-f").textContent = FV[state.f];
+    $("lcd-iso").textContent = ISO[state.iso];
+    $("ss-effect").innerHTML = '<span class="dot"></span>' + ssEffect();
+    $("f-effect").innerHTML = '<span class="dot"></span>' + fEffect();
+    $("iso-effect").innerHTML = '<span class="dot"></span>' + isoEffect();
+    markTicks($("ss-ticks"), state.ss);
+    markTicks($("f-ticks"), state.f);
+    markTicks($("iso-ticks"), state.iso);
+    /* aperture hole: F1.4 big -> F16 tiny */
+    var hole = 34 - state.f*3.9;
+    $("aperture").style.setProperty("--hole", Math.max(6,hole)+"px");
+    /* meter */
+    var e = Math.max(-3, Math.min(3, exposure()));
+    $("needle").style.left = ((e+3)/6*100) + "%";
+    var ms = $("meter-state"), ex = exposure();
+    if(ex===0){ ms.textContent = "ちょうどいい！"; ms.className = "meter-state ok"; }
+    else if(ex>0){ ms.textContent = "あかるすぎ +" + ex; ms.className = "meter-state ng"; }
+    else { ms.textContent = "くらい " + ex; ms.className = "meter-state ng"; }
+    $("hint").innerHTML = hintText();
+    $("verdict").innerHTML = verdictText();
+    render();
+  }
+
+  /* ================= keep-brightness ================= */
+  var NAMES = { ss:"SS", f:"Fち", iso:"ISO" };
+  function valueOf(k){
+    return k==="ss" ? SS[state.ss] : k==="f" ? "F"+FV[state.f] : "ISO"+ISO[state.iso];
+  }
+  /* brightness change caused by moving key from oldIdx to newIdx */
+  function brightDelta(k, oldIdx, newIdx){
+    var d = newIdx - oldIdx;
+    return k==="f" ? -d : d;
+  }
+  function clampIdx(k, v){
+    var max = k==="ss" ? SS.length-1 : k==="f" ? FV.length-1 : ISO.length-1;
+    return Math.max(0, Math.min(max, v));
+  }
+  function compensate(changedKey, need){
+    /* need = brightness change still required to cancel out */
+    var order = changedKey==="iso" ? ["ss","f"] : ["iso", changedKey==="ss" ? "f" : "ss"];
+    var moved = [];
+    for(var i=0;i<order.length && need!==0;i++){
+      var k = order[i];
+      /* index move that produces brightness `need`: f is inverted */
+      var want = k==="f" ? -need : need;
+      var before = state[k];
+      state[k] = clampIdx(k, before + want);
+      var got = brightDelta(k, before, state[k]);
+      if(state[k]!==before) moved.push(NAMES[k]+"が "+valueOf(k)+"に");
+      need -= got;
+    }
+    return moved;
+  }
+
+  function onSlider(key){
+    var oldIdx = state[key];
+    var newIdx = parseInt(sliders[key].value, 10);
+    if(newIdx === oldIdx) return;
+    state[key] = newIdx;
+    var note = $("keep-note");
+    if(state.keep){
+      var need = -brightDelta(key, oldIdx, newIdx);
+      var moved = compensate(key, need);
+      if(moved.length){
+        note.textContent = "あかるさを たもつために、" + moved.join("、") + " なったよ。";
+        note.className = "keep-note show";
+      } else {
+        note.textContent = "もう これいじょうは かわりばんこ できないよ。あかるさが 変わっちゃう。";
+        note.className = "keep-note show";
+      }
+    } else {
+      note.className = "keep-note";
+    }
+    syncUI();
+  }
+  ["ss","f","iso"].forEach(function(k){
+    sliders[k].addEventListener("input", function(){ onSlider(k); });
+  });
+
+  $("keep").addEventListener("click", function(){
+    state.keep = !state.keep;
+    this.setAttribute("aria-pressed", String(state.keep));
+    var note = $("keep-note");
+    if(state.keep){
+      note.textContent = "キープ ON！ スライダーを 1つ うごかしてみて。べつの スライダーが ひとりでに うごくよ。";
+      note.className = "keep-note show";
+    } else {
+      note.className = "keep-note";
+    }
+  });
+
+  /* scenes */
+  var sceneBtns = document.querySelectorAll(".scenes button");
+  function setScene(name){
+    state.scene = name;
+    sceneBtns.forEach(function(b){
+      b.setAttribute("aria-pressed", String(b.dataset.scene === name));
+    });
+  }
+  sceneBtns.forEach(function(b){
+    b.addEventListener("click", function(){
+      setScene(b.dataset.scene);
+      state.challenge = null; paintChallenges();
+      syncUI();
+    });
+  });
+
+  /* ================= challenges ================= */
+  var CHALLENGES = [
+    { id:"stop", scene:"day", title:"でんしゃを ピタッと とめよう",
+      desc:"ひるの でんしゃを ブレずに、ちょうどいい あかるさで とってみよう。",
+      check:function(){ return state.scene==="day" && state.ss<=1 && exposure()===0; },
+      missing:function(){
+        var m=[];
+        if(state.ss>1) m.push("SSを 1/500か 1/1000に しよう");
+        if(exposure()>0) m.push("あかるすぎるから、Fちを 大きくするか ISOを 小さくしよう");
+        if(exposure()<0) m.push("くらいから、Fちを 小さくするか ISOを 大きくしよう");
+        return m;
+      }},
+    { id:"blur", scene:"day", title:"うしろを ぼかして でんしゃを め立たせよう",
+      desc:"Fちを 小さくすると まどが 大きくなって、うしろが ふんわり ぼけるよ。あかるさも ちょうどよく できるかな？",
+      check:function(){ return state.scene==="day" && state.f<=2 && exposure()===0; },
+      missing:function(){
+        var m=[];
+        if(state.f>2) m.push("Fちを 2.8か、もっと 小さくしよう");
+        if(exposure()>0) m.push("あかるすぎるから、SSを はやくするか ISOを 小さくしよう");
+        if(exposure()<0) m.push("くらいから、SSを おそくするか ISOを 大きくしよう");
+        return m;
+      }},
+    { id:"sharp", scene:"day", title:"てまえから おくまで ぜんぶ くっきり",
+      desc:"Fちを 大きくして、お花も 山も くっきり。でんしゃも とめて、あかるさも ちょうどよく！",
+      check:function(){ return state.scene==="day" && state.f>=6 && state.ss<=3 && exposure()===0; },
+      missing:function(){
+        var m=[];
+        if(state.f<6) m.push("Fちを 11か 16に しよう");
+        if(state.ss>3) m.push("でんしゃが ながれてるよ。SSを 1/125か、もっと はやくしよう");
+        if(exposure()>0) m.push("あかるすぎるから、ISOを 小さくしよう");
+        if(exposure()<0) m.push("くらいから、ISOを 大きくしよう");
+        return m;
+      }},
+    { id:"night", scene:"night", title:"よるでも あかるく、ざらざら しないように",
+      desc:"よるの でんしゃを ちょうどいい あかるさで とろう。ISOは 800まで。ドアを ながく あけて（SSおそく）、まどを 大きく（Fち小さく）して、光を あつめられるかな？",
+      check:function(){ return state.scene==="night" && state.iso<=3 && exposure()===0; },
+      missing:function(){
+        var m=[];
+        if(state.iso>3) m.push("ISOが 大きすぎて ざらざらするよ。800か、もっと 小さくしよう");
+        if(exposure()<0) m.push("まだ くらいよ。SSを おそく、Fちを 小さくして 光を あつめよう");
+        if(exposure()>0) m.push("あかるすぎるから、すこし もどそう");
+        return m;
+      }}
+  ];
+
+  var chWrap = $("challenges");
+  CHALLENGES.forEach(function(ch){
+    var btn = document.createElement("button");
+    btn.type = "button"; btn.className = "challenge"; btn.dataset.id = ch.id;
+    btn.innerHTML = '<span class="mark">○</span><span><span class="tag"></span><h3>'+ch.title+'</h3><p>'+ch.desc+'</p></span>';
+    btn.addEventListener("click", function(){
+      state.challenge = ch.id;
+      setScene(ch.scene);
+      state.ss = 2; state.f = 4; state.iso = 2;
+      $("keep-note").className = "keep-note";
+      paintChallenges(); syncUI();
+      document.querySelector(".camera").scrollIntoView({behavior:"smooth", block:"start"});
+      $("verdict").innerHTML = "お題：<b>"+ch.title+"</b>。スライダーを あわせて「とる！」を おしてね。";
+    });
+    chWrap.appendChild(btn);
+  });
+
+  function paintChallenges(){
+    var n = 0;
+    chWrap.querySelectorAll(".challenge").forEach(function(el){
+      var id = el.dataset.id;
+      el.classList.toggle("done", !!done[id]);
+      el.classList.toggle("active", state.challenge === id);
+      el.querySelector(".tag").textContent =
+        done[id] ? "クリア！" : state.challenge === id ? "ちょうせん中" : "お題";
+      if(done[id]) n++;
+    });
+    var stars = "";
+    for(var i=0;i<CHALLENGES.length;i++)
+      stars += '<span class="st'+(i<n?" on":"")+'">★</span>';
+    $("stars").innerHTML = stars + " " + n + " / " + CHALLENGES.length;
+  }
+
+  /* ================= shutter ================= */
+  var audioCtx = null;
+  function clickSound(){
+    try{
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if(audioCtx.state === "suspended") audioCtx.resume();
+      [0, 0.09].forEach(function(t){
+        var src = audioCtx.createBufferSource();
+        var buf = audioCtx.createBuffer(1, 2205, 44100);
+        var d = buf.getChannelData(0);
+        for(var i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1-i/d.length, 2);
+        src.buffer = buf;
+        var f = audioCtx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 1800;
+        var g = audioCtx.createGain(); g.gain.value = 0.5;
+        src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+        src.start(audioCtx.currentTime + t);
+      });
+    }catch(e){ /* sound is a bonus */ }
+  }
+  function confetti(){
+    var wrap = $("confetti"), cols = ["#e4572e","#ffc53d","#12907a","#2f7fd0","#ff7d9c"];
+    wrap.innerHTML = "";
+    for(var i=0;i<36;i++){
+      var s = document.createElement("i");
+      s.style.left = (Math.random()*100) + "%";
+      s.style.background = cols[i%cols.length];
+      s.style.animationDelay = (Math.random()*0.35) + "s";
+      wrap.appendChild(s);
+    }
+    setTimeout(function(){ wrap.innerHTML = ""; }, 2200);
+  }
+
+  $("shutter").addEventListener("click", function(){
+    clickSound();
+    var flash = $("flash");
+    flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
+    var stamp = $("stamp");
+    stamp.classList.remove("go");
+
+    var ch = null;
+    CHALLENGES.forEach(function(c){ if(c.id === state.challenge) ch = c; });
+
+    if(ch){
+      if(ch.check()){
+        var first = !done[ch.id];
+        done[ch.id] = true;
+        void stamp.offsetWidth; stamp.classList.add("go");
+        confetti(); paintChallenges();
+        var all = CHALLENGES.every(function(c){ return done[c.id]; });
+        $("verdict").innerHTML = all
+          ? "<b>ぜんぶ クリア！</b> カメラの 3つの ちからを つかいこなしたね！"
+          : "<b>やったね、クリア！</b> " + (first ? "つぎの お題にも ちょうせんしてみよう。" : "もう一度 きれいに とれたね。");
+      } else {
+        var m = ch.missing();
+        $("verdict").innerHTML = "おしい！ " + (m.length ? m.join("。") + "。" : "あと すこし！");
+      }
+    } else {
+      if(exposure()===0){
+        void stamp.offsetWidth; stamp.classList.add("go");
+        $("verdict").innerHTML = "<b>いい しゃしん！</b> ちょうどいい あかるさで とれたよ。下の お題にも ちょうせんしてみよう。";
+      } else {
+        $("verdict").innerHTML = verdictText() + " メーターが まん中になるよう、あわせてみよう。";
+      }
+    }
+    render(); /* fresh noise grain, like a new shot */
+  });
+
+  paintChallenges();
+  syncUI();
+})();
+</script>
+</body>
+</html>
